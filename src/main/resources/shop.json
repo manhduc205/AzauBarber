@@ -1,0 +1,95 @@
+{
+  "name": "Anh Zậu Barber Shop",
+  "address": "Xóm 1, thôn/1 Thạch Thán, Quốc Oai, Hà Nội",
+  "phone": "0378808430",
+  "maps": "https://maps.app.goo.gl/kZmnboE24zkABfim9",
+  "mapEmbed": "https://www.google.com/maps?cid=14725286289002940995&hl=vi&z=17&output=embed",
+  "facebook": "https://www.facebook.com/bao.cong.16100",
+  "tiktok": "https://www.tiktok.com/@trongbach5",
+  "zalo": "https://zalo.me/0378808430",
+  "open": "08:00",
+  "close": "20:00",
+  "interval": 20,
+  "capacity": 3,
+  "logo": "/images/logo.webp",
+  "shopImage": "/images/shop.webp",
+  "customerImage": "/images/customer.webp",
+  "reminder": "Bạn nên đến barber trước 5 phút theo lịch hẹn.",
+  "slides": [
+    {
+      "image": "/images/studio.webp",
+      "alt": "Không gian Barber Studio hiện đại",
+      "tag": "{interval} PHÚT CHUẨN FORM",
+      "title": "Đặt lịch cắt tóc nhanh, đến là cắt ngay",
+      "mobile": "Đặt lịch nhanh, đến là cắt ngay",
+      "text": "Không cần chờ đợi. Mỗi khung giờ cách nhau {interval} phút chuẩn xác cho một trải nghiệm gọn gàng và chỉn chu."
+    },
+    {
+      "image": "/images/wash.webp",
+      "alt": "Gội xả thư giãn tại Barber Studio",
+      "tag": "GỘI XẢ THƯ GIÃN",
+      "title": "Thư giãn trọn vẹn sau giờ làm việc",
+      "mobile": "Thư giãn trọn vẹn sau giờ làm",
+      "text": "Combo cắt gội ráy tai êm ái, khăn nóng và tinh dầu bạc hà giúp bạn sảng khoái tức thì."
+    },
+    {
+      "image": "/images/styling.webp",
+      "alt": "Tạo kiểu chuẩn salon tại Barber Studio",
+      "tag": "TẠO KIỂU CHUYÊN NGHIỆP",
+      "title": "Tư vấn kiểu tóc hợp khuôn mặt",
+      "mobile": "Tư vấn kiểu tóc hợp khuôn mặt",
+      "text": "Đội ngũ thợ lành nghề giúp bạn chọn form tóc gọn gàng, dễ vuốt nếp mỗi sáng."
+    }
+  ],
+  "styles": [
+    {
+      "image": "/images/quiff.webp",
+      "name": "Quiff",
+      "description": "Mái vuốt dựng cao ra trước, hai bên gọn.",
+      "shortText": "Mái vuốt dựng nổi bật"
+    },
+    {
+      "image": "/images/side-swept.webp",
+      "name": "Side swept",
+      "description": "Mái dài vuốt lệch mềm mại, trẻ trung.",
+      "shortText": "Mái dài vuốt lệch"
+    },
+    {
+      "image": "/images/sport.webp",
+      "name": "Sport",
+      "description": "Ngắn gọn, mát mẻ, hợp người năng động.",
+      "shortText": "Ngắn gọn, mát mẻ"
+    },
+    {
+      "image": "/images/layer.webp",
+      "name": "Layer",
+      "description": "Tỉa nhiều tầng tạo độ phồng tự nhiên.",
+      "shortText": "Tỉa nhiều tầng phồng"
+    },
+    {
+      "image": "/images/mohican.webp",
+      "name": "Mohican",
+      "description": "Hai bên cắt sát, phần giữa dựng cá tính.",
+      "shortText": "Cắt sát hai bên"
+    },
+    {
+      "image": "/images/side-part.webp",
+      "name": "Side Part",
+      "description": "Rẽ ngôi gọn gàng, lịch lãm đi làm.",
+      "shortText": "Rẽ ngôi lịch lãm"
+    },
+    {
+      "image": "/images/crop.webp",
+      "name": "Textured Crop",
+      "description": "Cắt tỉa gọn gàng, giữ nếp cả ngày.",
+      "shortText": "Cắt tỉa gọn gàng, giữ nếp cả ngày."
+    }
+  ],
+  "work": [
+    "/images/side-swept.webp",
+    "/images/side-part.webp",
+    "/images/quiff.webp",
+    "/images/mohican.webp",
+    "/images/layer.webp"
+  ]
+}

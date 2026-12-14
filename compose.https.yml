@@ -1,0 +1,26 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Set public domain}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      web:
+        condition: service_healthy
+    networks:
+      default:
+        ipv4_address: 172.29.115.11
+  web:
+    environment:
+      EDGE_PROXY_IP: 172.29.115.11
+  api:
+    environment:
+      ALLOWED_ORIGINS: https://${DOMAIN:?Set public domain}
+volumes:
+  caddy-data:

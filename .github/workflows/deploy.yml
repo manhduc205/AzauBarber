@@ -1,0 +1,101 @@
+name: Deploy AzauBarber API
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: azaubarber-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Kiểm thử Spring Boot
+        run: mvn -B -ntp verify
+
+      - name: Build và lưu image trên GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA"
+          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "vn.azaubarber.deploy=api" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" .
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"
+          docker tag "$image" azaubarber-api:latest
+
+      - name: Cập nhật VPS qua SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST_KEY: ${{ vars.VPS_HOST_KEY }}
+        run: |
+          set -euo pipefail
+          : "${VPS_HOST:?Thiếu VPS_HOST}" "${VPS_PORT:?Thiếu VPS_PORT}"
+          : "${VPS_USER:?Thiếu VPS_USER}" "${VPS_SSH_KEY:?Thiếu VPS_SSH_KEY}"
+          [[ "$VPS_PORT" =~ ^[0-9]+$ ]]
+          umask 077
+          key="$RUNNER_TEMP/azau_key"
+          hosts="$RUNNER_TEMP/azau_hosts"
+          trap 'rm -f "$key" "$hosts"' EXIT
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > "$key"
+          unset VPS_SSH_KEY
+          check=accept-new
+          if [[ -n "$VPS_HOST_KEY" ]]; then
+            printf 'azau-vps %s\n' "$VPS_HOST_KEY" > "$hosts"
+            check=yes
+          fi
+          remote() {
+            ssh -T -i "$key" -p "$VPS_PORT" -o BatchMode=yes -o IdentitiesOnly=yes \
+              -o ConnectTimeout=15 -o ServerAliveInterval=20 -o HostKeyAlias=azau-vps \
+              -o UserKnownHostsFile="$hosts" -o StrictHostKeyChecking="$check" \
+              "$VPS_USER@$VPS_HOST" "$@"
+          }
+
+          remote 'cd /opt/azau && test -w . && test -r .env && docker info >/dev/null && docker compose version'
+          tar -cf - docker-compose.yml .env.example | remote 'cd /opt/azau && tar -xf -'
+          remote 'bash -se' <<'VPS'
+          cd /opt/azau
+          export COMPOSE_PROFILES=vps API_IMAGE=azaubarber-api:latest
+          docker compose -f docker-compose.yml config --quiet
+          grep -Eq '^DOMAIN=[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.duckdns\.org$' .env || { echo "Cần DOMAIN dạng ten-quan.duckdns.org"; exit 1; }
+          grep -Eq '^DUCKDNS_TOKEN=.+$' .env || { echo "Thiếu DUCKDNS_TOKEN"; exit 1; }
+          grep -Eq '^ACME_EMAIL=.+@.+' .env || { echo "Thiếu ACME_EMAIL"; exit 1; }
+          grep -Eq '^ALLOWED_ORIGINS=https://' .env || { echo "Thiếu origin HTTPS của frontend"; exit 1; }
+          docker compose -f docker-compose.yml pull --policy missing mysql cert nginx
+          VPS
+
+          # Dùng image đã build, không chuyển thông tin đăng nhập GHCR sang VPS.
+          docker save azaubarber-api:latest | gzip -1 | remote 'docker load'
+          remote 'bash -se' <<'VPS'
+          cd /opt/azau
+          export COMPOSE_PROFILES=vps API_IMAGE=azaubarber-api:latest
+          docker compose -f docker-compose.yml up -d --no-build --pull never --wait --wait-timeout 420
+          docker compose -f docker-compose.yml exec -T nginx nginx -t
+          docker compose -f docker-compose.yml ps
+          # Chỉ dọn image API mất tag, không đụng volume MySQL.
+          docker image prune -f --filter label=vn.azaubarber.deploy=api --filter until=24h
+          VPS

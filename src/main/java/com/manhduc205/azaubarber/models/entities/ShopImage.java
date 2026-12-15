@@ -13,6 +13,6 @@ public class ShopImage {
     private String id;
     private String contentType;
     @Lob
-    @Column(columnDefinition = "MEDIUMBLOB")
+    @Column(columnDefinition = "LONGBLOB")
     private byte[] content;
 }

@@ -22,6 +22,8 @@ public class Booking {
     private String id;
     private String requestKey;
     private String phone;
+    @Column(length = 60)
+    private String customerName;
     private String ipHash;
     private Instant createdAt;
     private LocalDate appointmentDate;

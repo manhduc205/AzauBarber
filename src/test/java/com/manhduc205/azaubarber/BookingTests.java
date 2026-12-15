@@ -45,7 +45,7 @@ class BookingTests {
     }
 
     private MockHttpServletRequestBuilder book(String phone, String key, String time, int people) throws Exception {
-        var body = new BookingRequest(phone, people, tomorrow, time, List.of("gray-cover"));
+        var body = new BookingRequest(phone, people, tomorrow, time, List.of("gray-cover"), null);
         return post("/api/v1/bookings").header("Idempotency-Key", key)
                 .contentType("application/json").content(mapper.writeValueAsBytes(body));
     }
@@ -185,8 +185,90 @@ class BookingTests {
     }
 
     @Test
+    void customerNameIsPrivateAndPartOfIdempotency() throws Exception {
+        var body = new BookingRequest(PHONE, 1, tomorrow, "08:00", List.of("gray-cover"), "  Tuấn Anh  ");
+        mvc.perform(book(PHONE, "name", "08:00", 1).content(mapper.writeValueAsBytes(body)))
+                .andExpect(status().isCreated());
+        assertThat(bookings.appointments(tomorrow).getFirst().customerName()).isEqualTo("Tuấn Anh");
+        assertThat(bookings.lookup(PHONE, "test").getFirst().customerName()).isNull();
+        mvc.perform(book(PHONE, "name", "08:00", 1)).andExpect(status().isConflict());
+        mvc.perform(book(PHONE, "long", "08:00", 1)
+                .content(mapper.writeValueAsString(body).replace("Tuấn Anh", "a".repeat(61))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void stylesKeepTheirCoverAndExtraPhotos() throws Exception {
+        String admin = token("admin/login", new LoginRequest("0378808430", "admin123"));
+        var config = mapper.valueToTree(shop.settings());
+        var style = (com.fasterxml.jackson.databind.node.ObjectNode) config.path("settings").path("styles").get(0);
+        var extra = style.putArray("extraImages");
+        extra.add(style.get("image").asText());
+        style.put("image", "/images/new-cover.webp");
+        var url = "/api/v1/admin/shop";
+        mvc.perform(put(url).header("Authorization", admin).contentType("application/json")
+                        .content(mapper.writeValueAsBytes(config))).andExpect(status().isOk());
+        var updated = shop.settings();
+        assertThat(updated.settings().styles().getFirst().extraImages()).hasSize(1);
+        assertThat(updated.settings().styles().getFirst().image()).isEqualTo("/images/new-cover.webp");
+        extra.add("https://example.org/invalid.jpg");
+        mvc.perform(put(url).header("Authorization", admin).contentType("application/json")
+                        .content(mapper.writeValueAsBytes(config))).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void workAlbumsValidateCoversAndExtraImages() throws Exception {
+        String admin = token("admin/login", new LoginRequest("0378808430", "admin123"));
+        var config = mapper.valueToTree(shop.settings());
+        var settings = (com.fasterxml.jackson.databind.node.ObjectNode) config.path("settings");
+        String cover = settings.path("work").get(0).asText();
+        var extras = settings.putObject("workExtras").putArray(cover);
+        extras.add(cover);
+        String url = "/api/v1/admin/shop";
+        mvc.perform(put(url).header("Authorization", admin).contentType("application/json")
+                .content(mapper.writeValueAsBytes(config))).andExpect(status().isBadRequest());
+        extras.removeAll().add("/images/sport.webp");
+        mvc.perform(put(url).header("Authorization", admin).contentType("application/json")
+                .content(mapper.writeValueAsBytes(config))).andExpect(status().isOk());
+        assertThat(shop.settings().settings().workExtras().get(cover)).containsExactly("/images/sport.webp");
+    }
+
+    @Test
+    void deviceCanResumeOncePerChallengeUntilLogout() throws Exception {
+        var key = java.security.KeyPairGenerator.getInstance("EC");
+        key.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
+        var pair = key.generateKeyPair();
+        var encoder = java.util.Base64.getEncoder();
+        var login = new LoginRequest("0378808430", "admin123", encoder.encodeToString(pair.getPublic().getEncoded()));
+        var response = mvc.perform(post("/api/v1/admin/login").contentType("application/json")
+                .content(mapper.writeValueAsBytes(login))).andExpect(status().isOk()).andReturn().getResponse();
+        var data = mapper.readTree(response.getContentAsByteArray());
+        var id = java.util.UUID.fromString(data.get("rememberedId").asText());
+        String path = "/api/v1/admin/session/";
+        var invalid = mvc.perform(post(path + "challenge")).andReturn().getResponse();
+        var wrongProof = new RestoreRequest(id, mapper.readTree(invalid.getContentAsByteArray()).get("challenge").asText(),
+                encoder.encodeToString(new byte[64]));
+        mvc.perform(post(path + "restore").contentType("application/json")
+                .content(mapper.writeValueAsBytes(wrongProof))).andExpect(status().isUnauthorized());
+        var challenge = mvc.perform(post(path + "challenge")).andExpect(status().isOk()).andReturn().getResponse();
+        var value = mapper.readTree(challenge.getContentAsByteArray()).get("challenge").asText();
+        var signer = java.security.Signature.getInstance("SHA256withECDSAinP1363Format");
+        signer.initSign(pair.getPrivate());
+        signer.update(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var proof = new RestoreRequest(id, value, encoder.encodeToString(signer.sign()));
+        String resumed = token("admin/session/restore", proof);
+        mvc.perform(post(path + "restore").contentType("application/json")
+                .content(mapper.writeValueAsBytes(proof))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/auth/logout").header("Authorization", resumed)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/admin/shop").header("Authorization", "Bearer " + data.get("accessToken").asText()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void childPriceComesFromMenu() throws Exception {
-        var body = new BookingRequest(PHONE, 1, tomorrow, "08:00", List.of("cut-basic:child"));
+        var body = new BookingRequest(PHONE, 1, tomorrow, "08:00", List.of("cut-basic:child"), null);
         mvc.perform(post("/api/v1/bookings").header("Idempotency-Key", "child")
                         .contentType("application/json").content(mapper.writeValueAsBytes(body)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.total").value(40000));

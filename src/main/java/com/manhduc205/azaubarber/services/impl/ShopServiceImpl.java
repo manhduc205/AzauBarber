@@ -45,10 +45,21 @@ public class ShopServiceImpl implements ShopService {
         if (!LocalTime.parse(settings.open()).isBefore(LocalTime.parse(settings.close()))) {
             throw ApiException.invalid("Giờ đóng cửa phải sau giờ mở cửa.");
         }
+        settings.styles().forEach(style -> validateAlbum(style.image(), style.extraImages()));
+        if (!settings.work().containsAll(settings.workExtras().keySet())) {
+            throw ApiException.invalid("Ảnh chính của Dấu ấn Barber chưa có trong danh sách.");
+        }
+        settings.workExtras().forEach(this::validateAlbum);
         shop.setSettings(settings);
         shops.flush();
         events.publishEvent(new SlotSocket.Changed(null));
         return settings();
+    }
+
+    private void validateAlbum(String cover, List<String> extras) {
+        if (extras.contains(cover) || extras.stream().distinct().count() != extras.size()) {
+            throw ApiException.invalid("Ảnh trong cùng một bộ không được trùng nhau.");
+        }
     }
 
     @Override
@@ -116,10 +127,15 @@ public class ShopServiceImpl implements ShopService {
             try {
                 reader.setInput(input);
                 String type = reader.getFormatName().toLowerCase(java.util.Locale.ROOT);
-                if (!List.of("jpeg", "png").contains(type) || (long) reader.getWidth(0) * reader.getHeight(0) > 24000000) {
-                    throw ApiException.invalid("Chọn ảnh JPG hoặc PNG tối đa 24 megapixel.");
+                long pixels = (long) reader.getWidth(0) * reader.getHeight(0);
+                if (!List.of("jpeg", "png").contains(type) || pixels > 100_000_000) {
+                    throw ApiException.invalid("Chọn ảnh JPG hoặc PNG tối đa 100 megapixel.");
                 }
-                reader.read(0);
+                // Kiểm tra được ảnh độ phân giải cao mà không giải mã toàn bộ vào RAM.
+                var options = reader.getDefaultReadParam();
+                int step = Math.max(1, (int) Math.ceil(Math.sqrt(pixels / 4_000_000.0)));
+                options.setSourceSubsampling(step, step, 0, 0);
+                reader.read(0, options);
                 return "image/" + type;
             } finally {
                 reader.dispose();

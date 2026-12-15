@@ -10,5 +10,10 @@ public record BookingRequest(
         @Min(1) @Max(50) int partySize,
         @NotNull LocalDate date,
         @NotNull @Pattern(regexp = ShopSettings.TIME) String time,
-        @NotEmpty @Size(max = 30) List<@NotBlank @Size(max = 42) String> serviceIds
-) {}
+        @NotEmpty @Size(max = 30) List<@NotBlank @Size(max = 42) String> serviceIds,
+        @Size(max = 60) @Pattern(regexp = "[^\\p{Cc}\\p{Cf}]+") String customerName
+) {
+    public BookingRequest {
+        customerName = customerName == null || customerName.isBlank() ? null : customerName.strip();
+    }
+}

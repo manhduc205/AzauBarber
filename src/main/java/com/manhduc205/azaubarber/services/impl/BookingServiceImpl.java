@@ -144,6 +144,7 @@ public class BookingServiceImpl implements BookingService {
         Booking booking = Booking.builder()
                 .requestKey(key)
                 .phone(request.phone())
+                .customerName(request.customerName())
                 .ipHash(ip)
                 .createdAt(clock.instant())
                 .appointmentDate(request.date())
@@ -158,6 +159,7 @@ public class BookingServiceImpl implements BookingService {
 
     private BookingResponse replay(Booking previous, BookingRequest request) {
         if (!previous.getPhone().equals(request.phone()) || previous.getPartySize() != request.partySize()
+                || !Objects.equals(previous.getCustomerName(), request.customerName())
                 || !previous.getAppointmentDate().equals(request.date())
                 || !previous.getStartTime().toString().equals(request.time())
                 || !previous.getServices().stream().map(ServiceResponse::id).toList().equals(request.serviceIds())) {

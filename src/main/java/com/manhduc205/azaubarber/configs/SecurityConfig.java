@@ -43,7 +43,8 @@ public class SecurityConfig {
                         .requestMatchers(GET, "/api/v1/services", "/api/v1/slots", "/api/v1/shop",
                                 "/api/v1/slots/live", "/api/v1/images/*").permitAll()
                         .requestMatchers(POST, "/api/v1/bookings/lookup",
-                                "/api/v1/admin/login", "/api/v1/bookings").permitAll()
+                                "/api/v1/admin/login", "/api/v1/admin/session/challenge",
+                                "/api/v1/admin/session/restore", "/api/v1/bookings").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers(DELETE, "/api/v1/bookings/*").permitAll()
                         .requestMatchers(POST, "/api/v1/auth/logout").authenticated()

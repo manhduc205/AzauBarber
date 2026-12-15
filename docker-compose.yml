@@ -12,7 +12,7 @@ services:
     image: mysql:8.0
     restart: unless-stopped
     mem_limit: 680m
-    command: ["--innodb-buffer-pool-size=192M", "--max-connections=35", "--performance-schema=OFF", "--binlog-expire-logs-seconds=259200"]
+    command: ["--innodb-buffer-pool-size=192M", "--max-connections=35", "--max-allowed-packet=64M", "--performance-schema=OFF", "--binlog-expire-logs-seconds=259200"]
     ports:
       - "127.0.0.1:3307:3306"
     environment:
@@ -185,7 +185,7 @@ configs:
           ssl_certificate /data/certificates/${DOMAIN:-localhost}.crt;
           ssl_certificate_key /data/certificates/${DOMAIN:-localhost}.key;
           ssl_protocols TLSv1.2 TLSv1.3;
-          client_max_body_size 6m;
+          client_max_body_size 22m;
           limit_req zone=bookings burst=5 nodelay;
           limit_req_status 429;
           location /api/v1/ {

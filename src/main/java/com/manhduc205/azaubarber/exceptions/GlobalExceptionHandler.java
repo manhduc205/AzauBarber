@@ -23,6 +23,6 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<?> tooLarge() {
-        return ResponseEntity.status(413).body(Map.of("message", "Ảnh không được vượt quá 5 MB."));
+        return ResponseEntity.status(413).body(Map.of("message", "Ảnh không được vượt quá 20 MB."));
     }
 }

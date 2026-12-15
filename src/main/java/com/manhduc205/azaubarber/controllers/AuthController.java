@@ -3,8 +3,6 @@ package com.manhduc205.azaubarber.controllers;
 import com.manhduc205.azaubarber.configs.ClientAddress;
 import com.manhduc205.azaubarber.services.AuthService;
 import com.manhduc205.azaubarber.services.NotificationService;
-import java.security.Principal;
-import java.util.UUID;
 import jakarta.servlet.http.HttpServletRequest;
 import com.manhduc205.azaubarber.models.dtos.request.*;
 import com.manhduc205.azaubarber.models.dtos.response.*;
@@ -12,6 +10,10 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
+
+import java.security.Principal;
+import java.util.Map;
+import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
@@ -24,6 +26,16 @@ public class AuthController {
     @PostMapping("/admin/login")
     public TokenResponse login(@Valid @RequestBody LoginRequest body, HttpServletRequest request) {
         return auth.login(body, address.hash(request));
+    }
+
+    @PostMapping("/admin/session/challenge")
+    public Map<String, String> challenge(HttpServletRequest request) {
+        return Map.of("challenge", auth.challenge(address.hash(request)));
+    }
+
+    @PostMapping("/admin/session/restore")
+    public TokenResponse restore(@Valid @RequestBody RestoreRequest body) {
+        return auth.restore(body);
     }
 
     @PutMapping("/admin/password")

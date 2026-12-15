@@ -24,6 +24,7 @@ public class NotificationServiceImpl implements NotificationService {
     private final NotificationRepository notifications;
     private final ShopOwnerRepository owners;
     private final BookingRepository bookings;
+    private final RegularCustomerRepository regulars;
     private final Clock clock;
 
     @EventListener
@@ -94,7 +95,8 @@ public class NotificationServiceImpl implements NotificationService {
     @Transactional(readOnly = true)
     public BookingResponse booking(String user, long id) {
         var item = notifications.findByIdAndUserId(id, user).orElseThrow(ApiException::missing);
-        return BookingResponse.from(bookings.findById(item.getBookingId()).orElseThrow(ApiException::missing), true);
+        var booking = bookings.findById(item.getBookingId()).orElseThrow(ApiException::missing);
+        return BookingResponse.forAdmin(booking, regulars.existsById(booking.getPhone()));
     }
 
     @Override

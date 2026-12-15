@@ -40,6 +40,19 @@ public class AdminController {
         return bookings.statistics(date, period);
     }
 
+    @GetMapping("/customers")
+    public CustomerRankingResponse customers(@RequestParam(defaultValue = "") String phone,
+                                             @RequestParam(defaultValue = "false") boolean regularOnly,
+                                             @RequestParam(defaultValue = "0") int page) {
+        return bookings.customers(phone, regularOnly, page);
+    }
+
+    @PutMapping("/customers/regular")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setRegular(@Valid @RequestBody PhoneRequest customer, @RequestParam boolean value) {
+        bookings.setRegular(customer.phone(), value);
+    }
+
     @GetMapping("/shop")
     public SettingsRequest settings() {
         return shop.settings();

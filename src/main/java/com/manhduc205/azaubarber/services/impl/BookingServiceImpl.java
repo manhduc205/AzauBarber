@@ -5,6 +5,7 @@ import com.manhduc205.azaubarber.exceptions.ApiException;
 import com.manhduc205.azaubarber.models.dtos.request.*;
 import com.manhduc205.azaubarber.models.dtos.response.*;
 import com.manhduc205.azaubarber.models.entities.Booking;
+import com.manhduc205.azaubarber.models.entities.RegularCustomer;
 import com.manhduc205.azaubarber.models.entities.ServicePackage;
 import com.manhduc205.azaubarber.models.enums.BookingStatus;
 import com.manhduc205.azaubarber.models.enums.Period;
@@ -14,6 +15,7 @@ import com.manhduc205.azaubarber.services.RequestLimiter;
 import com.manhduc205.azaubarber.services.AuditService;
 import com.manhduc205.azaubarber.configs.SlotSocket;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,6 +26,7 @@ import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.stream.Collectors;
 
 import static com.manhduc205.azaubarber.models.enums.BookingStatus.*;
 
@@ -34,6 +37,7 @@ public class BookingServiceImpl implements BookingService {
     private final ShopRepository shops;
     private final ServicePackageRepository packages;
     private final BookingRepository bookings;
+    private final RegularCustomerRepository regulars;
     private final Clock clock;
     private final AuditService audit;
     private final ApplicationEventPublisher events;
@@ -119,7 +123,7 @@ public class BookingServiceImpl implements BookingService {
             events.publishEvent(new BookingCreatedEvent(booking.getId(), booking.getAppointmentDate(),
                     booking.getStartTime(), booking.getPartySize()));
             events.publishEvent(new SlotSocket.Changed(request.date()));
-            return BookingResponse.from(booking, false);
+            return BookingResponse.from(booking);
         } catch (ApiException ex) {
             String action = switch (ex.getStatus()) {
                 case TOO_MANY_REQUESTS -> "LIMITED";
@@ -165,7 +169,7 @@ public class BookingServiceImpl implements BookingService {
                 || !previous.getServices().stream().map(ServiceResponse::id).toList().equals(request.serviceIds())) {
             throw ApiException.conflict("Khóa yêu cầu đã dùng cho một lịch khác.");
         }
-        return BookingResponse.from(previous, false);
+        return BookingResponse.from(previous);
     }
 
     private void checkLimits(String ip, String phone) {
@@ -184,13 +188,41 @@ public class BookingServiceImpl implements BookingService {
         limiter.check("lookup:" + ip, 30);
         if (owners.existsById(phone)) throw ApiException.invalid("Hãy nhập mật khẩu chủ quán.");
         return bookings.findByPhoneOrderByAppointmentDateDescStartTimeDesc(phone).stream()
-                .map(b -> BookingResponse.from(b, false)).toList();
+                .map(BookingResponse::from).toList();
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<BookingResponse> appointments(LocalDate date) {
-        return bookings.findByAppointmentDateOrderByStartTimeAsc(date).stream()
-                .map(b -> BookingResponse.from(b, true)).toList();
+        var rows = bookings.findByAppointmentDateOrderByStartTimeAsc(date);
+        var phones = rows.stream().map(Booking::getPhone).distinct().toList();
+        var marked = regulars.findAllById(phones).stream().map(RegularCustomer::getPhone).collect(Collectors.toSet());
+        return rows.stream().map(b -> BookingResponse.forAdmin(b, marked.contains(b.getPhone()))).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CustomerRankingResponse customers(String phone, boolean regularOnly, int page) {
+        if (!phone.matches("[0-9]{0,10}") || page < 0) throw ApiException.invalid("Bộ lọc không hợp lệ.");
+        var result = bookings.customerRanking(phone, regularOnly, PageRequest.of(page, 20));
+        var entries = result.stream().map(row -> new CustomerRankingResponse.Entry(
+                row.getPhone(), row.getCustomerName(), row.getCompleted(), row.getLastVisit(),
+                row.getRegularPhone() != null)).toList();
+        return new CustomerRankingResponse(entries, result.getPageable().getOffset(), result.getTotalPages(), result.getTotalElements());
+    }
+
+    @Override
+    @Transactional
+    public void setRegular(String phone, boolean value) {
+        shops.lockShop();
+        if (!value) {
+            regulars.deleteById(phone);
+            return;
+        }
+        if (!bookings.existsByPhoneAndStatus(phone, COMPLETED)) {
+            throw ApiException.invalid("Khách chưa có lịch hẹn hoàn thành.");
+        }
+        regulars.save(new RegularCustomer(phone));
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.manhduc205.azaubarber;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.manhduc205.azaubarber.models.dtos.request.*;
+import com.manhduc205.azaubarber.models.entities.Booking;
 import com.manhduc205.azaubarber.models.enums.BookingStatus;
 import com.manhduc205.azaubarber.models.enums.Period;
 import com.manhduc205.azaubarber.repositories.BookingRepository;
@@ -291,6 +292,67 @@ class BookingTests {
         mvc.perform(post("/api/v1/admin/login").contentType("application/json")
                 .content(mapper.writeValueAsBytes(original))).andExpect(status().isUnauthorized());
         token("admin/login", new LoginRequest("0378808430", "new-secret"));
+    }
+
+    private Booking visit(String phone, String name, int daysAgo, BookingStatus status) {
+        return Booking.builder().phone(phone).customerName(name).status(status).partySize(3)
+                .requestKey(java.util.UUID.randomUUID().toString()).createdAt(clock.instant().minus(Duration.ofDays(daysAgo))).ipHash("test")
+                .appointmentDate(LocalDate.now(clock).minusDays(daysAgo)).startTime(LocalTime.of(8, 0))
+                .endTime(LocalTime.of(8, 20)).services(List.of()).total(50000).build();
+    }
+
+    @Test
+    void customerRankingCountsOnlyCompletedAppointmentsAndStarsArePrivate() throws Exception {
+        repository.saveAll(List.of(
+                visit(PHONE, "Tên cũ", 400, BookingStatus.COMPLETED),
+                visit(PHONE, "Anh Minh", 30, BookingStatus.COMPLETED),
+                visit(PHONE, null, 5, BookingStatus.COMPLETED),
+                visit(PHONE, "Tên khác", 3, BookingStatus.CANCELLED),
+                visit(SECOND, "An", 1, BookingStatus.COMPLETED),
+                visit(THIRD, null, 2, BookingStatus.CONFIRMED)));
+        String path = "/api/v1/admin/customers";
+        String mark = path + "/regular?value=true";
+        String body = mapper.writeValueAsString(new PhoneRequest(PHONE));
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(put(mark).contentType("application/json").content(body)).andExpect(status().isUnauthorized());
+        String admin = token("admin/login", new LoginRequest("0378808430", "admin123"));
+        mvc.perform(put(mark).header("Authorization", admin).contentType("application/json")
+                .content(mapper.writeValueAsBytes(new PhoneRequest(THIRD)))).andExpect(status().isBadRequest());
+        mvc.perform(get(path).header("Authorization", admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.entries[0].customerName").value("Anh Minh"))
+                .andExpect(jsonPath("$.entries[0].completed").value(3))
+                .andExpect(jsonPath("$.entries[0].regular").value(false))
+                .andExpect(jsonPath("$.entries[1].phone").value(SECOND))
+                .andExpect(jsonPath("$.entries[1].completed").value(1));
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(put(mark).header("Authorization", admin).contentType("application/json").content(body))
+                    .andExpect(status().isNoContent());
+        }
+        mvc.perform(get(path).param("regularOnly", "true").header("Authorization", admin))
+                .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.entries[0].regular").value(true));
+        mvc.perform(book(PHONE, "return", "09:00", 1)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.regular").doesNotExist());
+        assertThat(bookings.appointments(tomorrow).getFirst().regular()).isTrue();
+        assertThat(bookings.lookup(PHONE, "test")).allMatch(b -> b.regular() == null);
+        assertThat(bookings.customers(PHONE, false, 0).entries().getFirst().completed()).isEqualTo(3);
+        mvc.perform(put(path + "/regular?value=false").header("Authorization", admin)
+                .contentType("application/json").content(body)).andExpect(status().isNoContent());
+        assertThat(bookings.appointments(tomorrow).getFirst().regular()).isFalse();
+        assertThat(bookings.customers("", true, 0).entries()).isEmpty();
+    }
+
+    @Test
+    void customerRankingPaginatesAfterGroupingAndKeepsTiesStable() {
+        for (int i = 0; i < 21; i++) {
+            repository.save(visit("09000000%02d".formatted(i), null, 2, BookingStatus.COMPLETED));
+        }
+        var first = bookings.customers("", false, 0);
+        assertThat(first.pages()).isEqualTo(2);
+        assertThat(first.total()).isEqualTo(21);
+        assertThat(first.entries()).hasSize(20);
+        assertThat(bookings.customers("", false, 1).entries().getFirst().phone()).isEqualTo("0900000020");
+        assertThat(bookings.customers("0020", false, 0).total()).isOne();
     }
 
     @Test

@@ -16,4 +16,6 @@ public interface BookingService {
     List<BookingResponse> appointments(LocalDate date);
     void changeStatus(String id, BookingStatus status, Long amount);
     StatisticsResponse statistics(LocalDate date, Period period);
+    CustomerRankingResponse customers(String phone, boolean regularOnly, int page);
+    void setRegular(String phone, boolean value);
 }

@@ -16,4 +16,5 @@ Repository này chứa phần backend, cung cấp API cho website đặt lịch 
 - Xác nhận hoàn thành, ghi nhận số tiền thanh toán hoặc hủy lịch.
 - Cập nhật dịch vụ, giá, giờ mở cửa, khoảng cách giữa các khung giờ và hình ảnh của tiệm.
 - Theo dõi lượt đặt, số khách, tỷ lệ hoàn thành và hủy lịch, doanh thu thực tế và dự kiến theo tuần, tháng hoặc năm.
+- Xem xếp hạng khách theo số lịch đã hoàn thành và đánh dấu khách quen bằng sao vàng trên lịch hẹn.
 - Xem cảnh báo đặt lịch bất thường và chặn số điện thoại khi cần.
